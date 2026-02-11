@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Linux Capabilities Visualizer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    background: #0d1117;
+    color: #c9d1d9;
+    min-height: 100vh;
+    padding: 2rem;
+  }
+
+  h1 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: #e6edf3;
+    margin-bottom: 0.25rem;
+  }
+
+  .subtitle {
+    color: #7d8590;
+    font-size: 0.8rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .input-row {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    margin-bottom: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .hex-prefix {
+    color: #7d8590;
+    font-size: 1.1rem;
+  }
+
+  input[type="text"] {
+    font-family: inherit;
+    font-size: 1.1rem;
+    padding: 0.5rem 0.75rem;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    color: #e6edf3;
+    width: 22ch;
+    letter-spacing: 0.05em;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  input[type="text"]:focus {
+    border-color: #58a6ff;
+  }
+
+  input[type="text"]::placeholder {
+    color: #484f58;
+  }
+
+  .stats {
+    font-size: 0.8rem;
+    color: #7d8590;
+    margin-bottom: 1.5rem;
+  }
+
+  .stats .count {
+    color: #58a6ff;
+    font-weight: 600;
+  }
+
+  .binary-display {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1.5rem;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .binary-display .label {
+    color: #7d8590;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 0.35rem;
+  }
+
+  .binary-display .bits {
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+  }
+
+  .binary-display .bits .one {
+    color: #3fb950;
+    font-weight: 700;
+  }
+
+  .binary-display .bits .zero {
+    color: #30363d;
+  }
+
+  .binary-display .bits .sep {
+    color: #21262d;
+    margin: 0 0.15em;
+  }
+
+  .bit-index-row {
+    font-size: 0.55rem;
+    color: #484f58;
+    letter-spacing: 0.08em;
+    margin-top: 0.2rem;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 0.5rem;
+  }
+
+  .cap {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 6px;
+    border: 1px solid #21262d;
+    background: #161b22;
+    transition: all 0.15s;
+    cursor: default;
+  }
+
+  .cap:hover {
+    border-color: #30363d;
+  }
+
+  .cap.active {
+    border-color: #238636;
+    background: #0d1117;
+  }
+
+  .cap.active:hover {
+    border-color: #3fb950;
+  }
+
+  .cap .bit-badge {
+    flex-shrink: 0;
+    width: 2rem;
+    height: 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: #21262d;
+    color: #484f58;
+  }
+
+  .cap.active .bit-badge {
+    background: #238636;
+    color: #fff;
+  }
+
+  .cap .info {
+    min-width: 0;
+  }
+
+  .cap .name {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #484f58;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cap.active .name {
+    color: #3fb950;
+  }
+
+  .cap .desc {
+    font-size: 0.65rem;
+    color: #484f58;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cap.active .desc {
+    color: #7d8590;
+  }
+
+  .presets {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .presets button {
+    font-family: inherit;
+    font-size: 0.7rem;
+    padding: 0.3rem 0.6rem;
+    background: #21262d;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    color: #7d8590;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .presets button:hover {
+    background: #30363d;
+    color: #c9d1d9;
+  }
+
+  .section-label {
+    font-size: 0.7rem;
+    color: #7d8590;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 0.5rem;
+    margin-top: 1.5rem;
+  }
+</style>
+</head>
+<body>
+
+<h1>Linux Capabilities Visualizer</h1>
+<p class="subtitle">Decode capability bitmasks from /proc/&lt;pid&gt;/status or container configs</p>
+
+<div class="input-row">
+  <span class="hex-prefix">0x</span>
+  <input type="text" id="hex-input" placeholder="00000000a80425fb" spellcheck="false" autofocus>
+</div>
+
+<div class="presets" style="margin-top:0.5rem; margin-bottom:0.5rem;">
+  <button onclick="setHex('00000000a80425fb')">Docker default</button>
+  <button onclick="setHex('000001ffffffffff')">All caps</button>
+  <button onclick="setHex('0000000000000000')">None</button>
+  <button onclick="setHex('00000000a80435fb')">Docker + NET_ADMIN</button>
+  <button onclick="setHex('00000000200000')">SYS_ADMIN only</button>
+</div>
+
+<p class="stats" id="stats"></p>
+
+<div class="binary-display" id="binary-display" style="display:none;">
+  <div class="label">Binary (MSB → LSB)</div>
+  <div class="bits" id="binary-bits"></div>
+</div>
+
+<div class="section-label">Capabilities</div>
+<div class="grid" id="grid"></div>
+
+<script>
+const CAPS = [
+  [0,  "CAP_CHOWN",              "Change file ownership"],
+  [1,  "CAP_DAC_OVERRIDE",       "Bypass file permission checks"],
+  [2,  "CAP_DAC_READ_SEARCH",    "Bypass read/search permission checks"],
+  [3,  "CAP_FOWNER",             "Bypass ownership checks on file ops"],
+  [4,  "CAP_FSETID",             "Don't clear set-user/group-ID bits"],
+  [5,  "CAP_KILL",               "Send signals to any process"],
+  [6,  "CAP_SETGID",             "Manipulate process GIDs"],
+  [7,  "CAP_SETUID",             "Manipulate process UIDs"],
+  [8,  "CAP_SETPCAP",            "Transfer/remove capabilities"],
+  [9,  "CAP_LINUX_IMMUTABLE",    "Set immutable/append file attributes"],
+  [10, "CAP_NET_BIND_SERVICE",   "Bind to ports below 1024"],
+  [11, "CAP_NET_BROADCAST",      "Make socket broadcasts"],
+  [12, "CAP_NET_ADMIN",          "Network admin operations"],
+  [13, "CAP_NET_RAW",            "Use RAW and PACKET sockets"],
+  [14, "CAP_IPC_LOCK",           "Lock memory (mlock, mlockall)"],
+  [15, "CAP_IPC_OWNER",          "Bypass IPC ownership checks"],
+  [16, "CAP_SYS_MODULE",         "Load/unload kernel modules"],
+  [17, "CAP_SYS_RAWIO",          "Perform raw I/O operations"],
+  [18, "CAP_SYS_CHROOT",         "Use chroot"],
+  [19, "CAP_SYS_PTRACE",         "Trace/inspect any process"],
+  [20, "CAP_SYS_PACCT",          "Configure process accounting"],
+  [21, "CAP_SYS_ADMIN",          "Broad sysadmin privileges"],
+  [22, "CAP_SYS_BOOT",           "Reboot the system"],
+  [23, "CAP_SYS_NICE",           "Set process scheduling priority"],
+  [24, "CAP_SYS_RESOURCE",       "Override resource limits"],
+  [25, "CAP_SYS_TIME",           "Set system clock"],
+  [26, "CAP_SYS_TTY_CONFIG",     "Configure TTY devices"],
+  [27, "CAP_MKNOD",              "Create special files with mknod"],
+  [28, "CAP_LEASE",              "Set file leases"],
+  [29, "CAP_AUDIT_WRITE",        "Write to the audit log"],
+  [30, "CAP_AUDIT_CONTROL",      "Configure audit subsystem"],
+  [31, "CAP_SETFCAP",            "Set file capabilities"],
+  [32, "CAP_MAC_OVERRIDE",       "Override MAC policy"],
+  [33, "CAP_MAC_ADMIN",          "Configure MAC policy"],
+  [34, "CAP_SYSLOG",             "Perform syslog operations"],
+  [35, "CAP_WAKE_ALARM",         "Set wake alarm timers"],
+  [36, "CAP_BLOCK_SUSPEND",      "Block system suspend"],
+  [37, "CAP_AUDIT_READ",         "Read audit log"],
+  [38, "CAP_PERFMON",            "Performance monitoring"],
+  [39, "CAP_BPF",                "BPF operations"],
+  [40, "CAP_CHECKPOINT_RESTORE", "Checkpoint/restore operations"],
+];
+
+const input = document.getElementById('hex-input');
+const grid = document.getElementById('grid');
+const statsEl = document.getElementById('stats');
+const binaryDisplay = document.getElementById('binary-display');
+const binaryBits = document.getElementById('binary-bits');
+
+function buildGrid() {
+  grid.innerHTML = '';
+  for (const [bit, name, desc] of CAPS) {
+    const el = document.createElement('div');
+    el.className = 'cap';
+    el.dataset.bit = bit;
+    el.innerHTML = `
+      <div class="bit-badge">${bit}</div>
+      <div class="info">
+        <div class="name">${name}</div>
+        <div class="desc">${desc}</div>
+      </div>`;
+    el.title = `Bit ${bit}: ${name}\n${desc}`;
+    grid.appendChild(el);
+  }
+}
+
+function parseCaps(hex) {
+  hex = hex.replace(/^0x/i, '').replace(/\s/g, '');
+  if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length === 0) return null;
+  return BigInt('0x' + hex);
+}
+
+function update() {
+  const val = parseCaps(input.value || '0');
+  if (val === null) {
+    statsEl.textContent = 'Invalid hex input';
+    binaryDisplay.style.display = 'none';
+    document.querySelectorAll('.cap').forEach(el => el.classList.remove('active'));
+    return;
+  }
+
+  let activeCount = 0;
+  for (const el of document.querySelectorAll('.cap')) {
+    const bit = parseInt(el.dataset.bit);
+    const isSet = (val >> BigInt(bit)) & 1n;
+    el.classList.toggle('active', isSet === 1n);
+    if (isSet === 1n) activeCount++;
+  }
+
+  statsEl.innerHTML = `<span class="count">${activeCount}</span> of ${CAPS.length} capabilities enabled`;
+
+  // Binary display
+  const maxBit = CAPS[CAPS.length - 1][0];
+  const totalBits = maxBit + 1;
+  let bitsHtml = '';
+  for (let i = totalBits - 1; i >= 0; i--) {
+    const isSet = (val >> BigInt(i)) & 1n;
+    bitsHtml += isSet
+      ? `<span class="one" title="Bit ${i}: ${CAPS[i] ? CAPS[i][1] : '?'}">1</span>`
+      : `<span class="zero" title="Bit ${i}: ${CAPS[i] ? CAPS[i][1] : '?'}">0</span>`;
+    if (i > 0 && i % 8 === 0) bitsHtml += '<span class="sep">·</span>';
+  }
+  binaryBits.innerHTML = bitsHtml;
+  binaryDisplay.style.display = '';
+}
+
+function setHex(hex) {
+  input.value = hex;
+  update();
+}
+
+buildGrid();
+
+// Accept initial value from URL hash
+if (location.hash) {
+  input.value = location.hash.slice(1).replace(/^0x/i, '');
+}
+
+update();
+input.addEventListener('input', update);
+</script>
+</body>
+</html>
